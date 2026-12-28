@@ -1,0 +1,172 @@
+/// Spring physics kernel using Apple's designer-friendly `(damping_ratio, response)` model.
+/// Integrated with 4-substep RK4 so live slider edits and mid-flight interruptions stay smooth.
+namespace studio;
+
+pub const TAU: f64 = 6.283185307179586
+pub const REST_POS_EPS: f64 = 0.0005
+pub const REST_VEL_EPS: f64 = 0.002
+
+@derive(Copy)
+pub struct SpringState {
+    pub pos: f64
+    pub vel: f64
+    pub energy: f64
+    pub settled: bool
+}
+
+pub fn abs_f64(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
+
+pub fn clamp_f64(x: f64, lo: f64, hi: f64) -> f64 {
+    if x < lo {
+        lo
+    } else if x > hi {
+        hi
+    } else {
+        x
+    }
+}
+
+pub fn max_f64(a: f64, b: f64) -> f64 {
+    if a > b { a } else { b }
+}
+
+/// Convert Apple's `(damping_ratio, response_sec)` to `(stiffness k, damping c)`.
+/// `omega = 2*pi / response`, `k = omega^2`, `c = 2 * zeta * omega`.
+pub fn spring_constants(damping_ratio: f64, response: f64) -> (f64, f64) {
+    let zeta = clamp_f64(damping_ratio, 0.2, 2.5)
+    let resp = clamp_f64(response, 0.06, 2.0)
+    let omega = TAU / resp
+    let k = omega * omega
+    let c = 2.0 * zeta * omega
+    (k, c)
+}
+
+/// Advance a 1D spring by `dt` seconds toward `target`.
+pub fn spring_step(
+    pos0: f64,
+    vel0: f64,
+    target: f64,
+    damping_ratio: f64,
+    response: f64,
+    dt_raw: f64,
+) -> SpringState {
+    let dt_total = clamp_f64(dt_raw, 0.0, 0.05)
+    let (k, c) = spring_constants(damping_ratio, response)
+
+    if dt_total <= 0.0 {
+        let disp0 = pos0 - target
+        let e0 = 0.5 * k * disp0 * disp0 + 0.5 * vel0 * vel0
+        let at_rest = abs_f64(disp0) < REST_POS_EPS && abs_f64(vel0) < REST_VEL_EPS
+        return SpringState { pos: pos0, vel: vel0, energy: e0, settled: at_rest }
+    }
+
+    let steps: u64 = 4
+    let h = dt_total / 4.0
+    let x = pos0
+    let v = vel0
+
+    let i: u64 = 0
+    while i < steps {
+        let a1 = -k * (x - target) - c * v
+        let k1x = v
+        let k1v = a1
+
+        let x2 = x + 0.5 * h * k1x
+        let v2 = v + 0.5 * h * k1v
+        let k2x = v2
+        let k2v = -k * (x2 - target) - c * v2
+
+        let x3 = x + 0.5 * h * k2x
+        let v3 = v + 0.5 * h * k2v
+        let k3x = v3
+        let k3v = -k * (x3 - target) - c * v3
+
+        let x4 = x + h * k3x
+        let v4 = v + h * k3v
+        let k4x = v4
+        let k4v = -k * (x4 - target) - c * v4
+
+        x = x + (h / 6.0) * (k1x + 2.0 * k2x + 2.0 * k3x + k4x)
+        v = v + (h / 6.0) * (k1v + 2.0 * k2v + 2.0 * k3v + k4v)
+        i += 1
+    }
+
+    let disp = x - target
+    let energy = 0.5 * k * disp * disp + 0.5 * v * v
+    let settled = abs_f64(disp) < REST_POS_EPS && abs_f64(v) < REST_VEL_EPS
+    if settled {
+        SpringState { pos: target, vel: 0.0, energy: 0.0, settled: true }
+    } else {
+        SpringState { pos: x, vel: v, energy: energy, settled: false }
+    }
+}
+
+/// Apple's progressive rubber-band damping past a boundary.
+pub fn rubberband(overshoot: f64, dimension: f64, constant: f64) -> f64 {
+    let dim = max_f64(dimension, 1.0)
+    let c = clamp_f64(constant, 0.05, 0.95)
+    (overshoot * dim * c) / (dim + c * abs_f64(overshoot))
+}
+
+/// Apple WWDC exponential-decay momentum projection.
+pub fn project_momentum(velocity_px_per_sec: f64, decel_rate: f64) -> f64 {
+    let d = clamp_f64(decel_rate, 0.9, 0.9995)
+    (velocity_px_per_sec / 1000.0) * d / (1.0 - d)
+}
+
+test "critically damped spring never overshoots and settles cleanly" {
+    let s = SpringState { pos: 0.0, vel: 0.0, energy: 0.0, settled: false }
+    let prev_energy: f64 = 1.0e18
+    let step: u64 = 0
+    while step < 240 {
+        s = spring_step(s.pos, s.vel, 1.0, 1.0, 0.24, 1.0 / 60.0)
+        assert s.pos >= -0.0001
+        assert s.pos <= 1.0005
+        assert s.energy <= prev_energy + 1.0e-6
+        prev_energy = s.energy
+        step += 1
+    }
+    assert s.settled
+    assert s.pos == 1.0
+}
+
+test "property: critically damped spring stays monotonic across responses" (seed: u64, mut random: std.Tape) {
+    let resp_ms = random.pick(600) + 100
+    let zeta_bp = random.pick(80) + 100
+    let response = resp_ms.to_f64() / 1000.0
+    let zeta = zeta_bp.to_f64() / 100.0
+    let s = SpringState { pos: 0.0, vel: 0.0, energy: 0.0, settled: false }
+    let prev_pos = 0.0
+    let i: u64 = 0
+    while i < 180 {
+        s = spring_step(s.pos, s.vel, 1.0, zeta, response, 1.0 / 60.0)
+        assert s.pos >= prev_pos - 0.0001
+        assert s.pos <= 1.0005
+        prev_pos = s.pos
+        i += 1
+    }
+}
+
+test "interruption mid-flight smoothly reverses velocity without jumping" {
+    let s = SpringState { pos: 0.0, vel: 0.0, energy: 0.0, settled: false }
+    let i: u64 = 0
+    while i < 5 {
+        s = spring_step(s.pos, s.vel, 1.0, 1.0, 0.26, 1.0 / 60.0)
+        i += 1
+    }
+    assert s.pos > 0.1
+    assert s.pos < 0.9
+    let pos_at_interrupt = s.pos
+    let reversed = spring_step(s.pos, s.vel, 0.0, 1.0, 0.26, 1.0 / 60.0)
+    assert abs_f64(reversed.pos - pos_at_interrupt) < 0.2
+    assert reversed.vel < s.vel
+}
+
+test "rubberband resists progressively and never exceeds dimension" {
+    let small = rubberband(20.0, 200.0, 0.55)
+    let large = rubberband(2000.0, 200.0, 0.55)
+    assert small > 0.0 && small < 20.0
+    assert large > small && large < 200.0
+}

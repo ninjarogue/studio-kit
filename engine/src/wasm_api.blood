@@ -1,0 +1,66 @@
+/// Flat WebAssembly C-ABI exports for Studio Kit (`public/studio_core.wasm`).
+/// Zero host imports, zero per-frame allocations: caller passes preallocated `[f64]` output slices.
+namespace studio;
+
+/// ABI version magic (`STK1`) so the JS bridge verifies binary compatibility on load.
+pub const ABI_MAGIC: u32 = 0x5354_4b31
+
+@export("studio_abi_version")
+pub fn studio_abi_version() -> u32 {
+    ABI_MAGIC
+}
+
+/// Step a 1D spring. Writes `[pos, vel, energy, settled (0/1)]` into `out[0..4]`.
+@export("studio_spring_step")
+pub fn studio_spring_step(
+    pos: f64,
+    vel: f64,
+    target: f64,
+    damping_ratio: f64,
+    response: f64,
+    dt: f64,
+    mut out: [f64],
+) -> u32 {
+    if out.len < 4 {
+        return 0u32
+    }
+    let s = spring_step(pos, vel, target, damping_ratio, response, dt)
+    out[0] = s.pos
+    out[1] = s.vel
+    out[2] = s.energy
+    out[3] = if s.settled { 1.0 } else { 0.0 }
+    1u32
+}
+
+@export("studio_rubberband")
+pub fn studio_rubberband(overshoot: f64, dimension: f64, constant: f64) -> f64 {
+    rubberband(overshoot, dimension, constant)
+}
+
+@export("studio_project_momentum")
+pub fn studio_project_momentum(velocity: f64, decel_rate: f64) -> f64 {
+    project_momentum(velocity, decel_rate)
+}
+
+/// Keep-alive root anchor so `--emit cdylib` retains every `@export("studio_*")` function.
+@export("studio_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == ABI_MAGIC {
+        let fbuf: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+        let _ = studio_abi_version()
+        let _ = studio_spring_step(0.0, 0.0, 1.0, 1.0, 0.24, 0.016, mut fbuf)
+        let _ = studio_rubberband(10.0, 100.0, 0.55)
+        let _ = studio_project_momentum(100.0, 0.998)
+    }
+    ABI_MAGIC
+}
+
+test "wasm abi round-trip executes all kernels cleanly" {
+    assert studio_abi_version() == ABI_MAGIC
+    assert root(ABI_MAGIC) == ABI_MAGIC
+
+    let fbuf: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+    let ok = studio_spring_step(0.0, 0.0, 1.0, 1.0, 0.24, 0.016, mut fbuf)
+    assert ok == 1u32
+    assert fbuf[0] > 0.0 && fbuf[0] < 1.0
+}

@@ -1,0 +1,33 @@
+{
+  "name": "studio-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reusable Single-Element UI Craft Studio template powered by Blood WebAssembly, serene zoomed canvas, Emil Kowalski Tune shell, Point-and-Pin, live A/B variations, and a Cloudflare Durable Object /mcp collaboration server.",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit && vite build",
+    "preview": "vite preview",
+    "test:blood": "node scripts/test-blood.mjs",
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "verify:wasm": "node scripts/verify-wasm.mjs",
+    "check:arch": "node scripts/check-architecture.mjs",
+    "check": "npm run check:arch && npm run verify:wasm && npx tsc --noEmit && npx tsc -p tsconfig.worker.json --noEmit",
+    "check:all": "npm run test:blood && npm run build:wasm && npm run check && npm run build",
+    "deploy": "npm run check && cf deploy"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "cf": "^1.4.0",
+    "typescript": "^5.8.3",
+    "vite": "^8.4.6"
+  }
+}

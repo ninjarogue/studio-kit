@@ -1,0 +1,11 @@
+/// `studio-core`: reusable freestanding Blood WebAssembly physics core for Single-Element UI Craft Studios.
+/// Provides Apple-style `(damping_ratio, response)` 4-substep RK4 spring physics,
+/// progressive rubber-band boundary resistance, and WWDC momentum projection.
+Package {
+    name: "studio-core"
+    src: "src"
+    entry: "studio.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["studio_*"] }
+}
