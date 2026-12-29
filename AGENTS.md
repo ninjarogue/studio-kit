@@ -36,6 +36,7 @@ Every studio built from this template splits cleanly into:
 ## 5. Live MCP Tools (`/mcp`)
 - `studio_get_state` — read live settings, zoom, specimen state, Pins, variations, and capture URLs.
 - `studio_propose_variations` / `studio_clear_variations` — push 1–4 live A/B variations to the user's tab.
+- `studio_push_mockup` / `studio_clear_mockups` — push Nano Banana 3 visual UI mockups onto the live canvas in `solo` or `ghost` overlay mode so the user can inspect and drop coordinate-tagged Pins directly on them.
 - `studio_highlight_part` / `studio_clear_highlight` — highlight any tagged UI part with a callout note.
 - `studio_request_capture` / `studio_get_capture` — record & retrieve a 60fps WebM clip + 5-frame PNG filmstrip.
 - `studio_pull_recipe` — pull the finalized spring physics, CSS custom properties, surface tokens, ergonomic rules, and open pins straight into any target project.

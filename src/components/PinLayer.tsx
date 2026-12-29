@@ -18,6 +18,9 @@ interface PendingPin {
   partId: string;
   sourceFile: string;
   partLabel: string;
+  mockupId?: string;
+  mockupX?: number;
+  mockupY?: number;
 }
 
 function inspectElementAt(clientX: number, clientY: number): {
@@ -25,18 +28,42 @@ function inspectElementAt(clientX: number, clientY: number): {
   sourceFile: string;
   partLabel: string;
   rect: DOMRect | null;
+  mockupId?: string;
+  mockupX?: number;
+  mockupY?: number;
 } {
   const els = document.elementsFromPoint(clientX, clientY);
   for (const el of els) {
     if (!(el instanceof HTMLElement)) continue;
-    if (el.closest('.pin-layer, .floating-dock, .zoom-pill, .variation-bar')) continue;
+    if (el.closest('.pin-layer, .floating-dock, .zoom-pill, .variation-bar, .mockup-bar')) continue;
     const tagged = el.closest<HTMLElement>('[data-studio-part]');
     if (tagged) {
+      const rect = tagged.getBoundingClientRect();
+      const partId = tagged.dataset.studioPart ?? 'canvas';
+      const baseLabel = tagged.dataset.studioLabel ?? partId;
+
+      if (partId.startsWith('mockup:') && rect.width > 0 && rect.height > 0) {
+        const mockupId = partId.slice('mockup:'.length);
+        const mx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const my = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+        const pctX = Math.round(mx * 100);
+        const pctY = Math.round(my * 100);
+        return {
+          partId,
+          sourceFile: tagged.dataset.studioFile ?? partId,
+          partLabel: `${baseLabel} (${pctX}%, ${pctY}%)`,
+          rect,
+          mockupId,
+          mockupX: Number(mx.toFixed(3)),
+          mockupY: Number(my.toFixed(3)),
+        };
+      }
+
       return {
-        partId: tagged.dataset.studioPart ?? 'canvas',
+        partId,
         sourceFile: tagged.dataset.studioFile ?? 'src/specimen/SampleSpecimen.tsx',
-        partLabel: tagged.dataset.studioLabel ?? tagged.dataset.studioPart ?? 'Element',
-        rect: tagged.getBoundingClientRect(),
+        partLabel: baseLabel,
+        rect,
       };
     }
   }
@@ -106,6 +133,9 @@ export function PinLayer({
       partId: hit.partId,
       sourceFile: hit.sourceFile,
       partLabel: hit.partLabel,
+      mockupId: hit.mockupId,
+      mockupX: hit.mockupX,
+      mockupY: hit.mockupY,
     });
     setDraftNote('');
   };
@@ -119,6 +149,9 @@ export function PinLayer({
       partId: pending.partId,
       sourceFile: pending.sourceFile,
       partLabel: pending.partLabel,
+      mockupId: pending.mockupId,
+      mockupX: pending.mockupX,
+      mockupY: pending.mockupY,
       note: draftNote.trim(),
     });
     setPending(null);

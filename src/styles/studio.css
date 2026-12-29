@@ -1665,3 +1665,194 @@ body,
   background: rgba(28, 25, 23, 0.06);
   color: var(--ink);
 }
+
+/* ── Visual Mockup / Nano Banana 3 Look-Dev Layer ─────────────────────────── */
+
+.mockup-stage-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 58px 32px 124px;
+  pointer-events: none;
+}
+
+.mockup-stage-overlay.is-solo {
+  background: var(--bg-canvas);
+  pointer-events: auto;
+}
+
+.studio-canvas-root.is-dark-root .mockup-stage-overlay.is-solo {
+  background: #111114;
+}
+
+.mockup-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: min(1120px, 92vw);
+  max-height: 100%;
+  pointer-events: none;
+}
+
+.mockup-stage-overlay.is-solo .mockup-frame,
+.mockup-stage-overlay.is-pinning .mockup-image {
+  pointer-events: auto;
+}
+
+.mockup-image {
+  display: block;
+  max-width: min(1120px, 92vw);
+  max-height: calc(100vh - 200px);
+  width: auto;
+  height: auto;
+  border-radius: 18px;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.mockup-stage-overlay.is-solo .mockup-image {
+  box-shadow:
+    0 24px 64px rgba(24, 24, 27, 0.14),
+    0 4px 16px rgba(24, 24, 27, 0.06);
+  border: 1px solid rgba(24, 24, 27, 0.08);
+}
+
+.mockup-stage-overlay.is-ghost .mockup-image {
+  border: 1px dashed rgba(194, 65, 12, 0.45);
+}
+
+.mockup-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+}
+
+.mockup-caption strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+/* Floating Mockup Switcher Bar (matches Variation Bar minimal polish) */
+.mockup-bar {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--border-soft);
+  box-shadow: 0 12px 32px rgba(24, 24, 27, 0.1), 0 2px 6px rgba(24, 24, 27, 0.05);
+}
+
+.mockup-bar-hint {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.mockup-mode-btn {
+  border: 1px solid var(--border-hairline);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.mockup-mode-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(194, 65, 12, 0.28);
+}
+
+.mockup-opacity-slider {
+  width: 64px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.mockup-icon-btn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.mockup-icon-btn:hover {
+  background: rgba(24, 24, 27, 0.07);
+  color: var(--ink-primary);
+}
+
+/* Global drag-and-drop file veil */
+.mockup-drop-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(246, 245, 241, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.mockup-drop-card {
+  padding: 26px 34px;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 1.5px dashed var(--accent);
+  box-shadow: 0 20px 50px rgba(24, 24, 27, 0.12);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mockup-drop-card strong {
+  font-size: 15px;
+  color: var(--ink-primary);
+}
+
+.mockup-drop-card span {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}

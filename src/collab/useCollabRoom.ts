@@ -6,7 +6,14 @@ import {
   renderDefaultSpecimenFrame,
   type FrameRenderer,
 } from './motionCapture';
-import type { AgentCallout, CollabRoomState, StudioPin, StudioVariation } from './types';
+import type {
+  AgentCallout,
+  CollabRoomState,
+  MockupViewState,
+  StudioMockup,
+  StudioPin,
+  StudioVariation,
+} from './types';
 
 function resolveRoomId(): string {
   const params = new URLSearchParams(window.location.search);
@@ -14,6 +21,12 @@ function resolveRoomId(): string {
   if (fromUrl && /^[a-zA-Z0-9_-]{2,40}$/.test(fromUrl)) return fromUrl;
   return 'default';
 }
+
+const DEFAULT_MOCKUP_VIEW: MockupViewState = {
+  activeMockupId: null,
+  mode: 'off',
+  ghostOpacity: 0.45,
+};
 
 interface UseCollabRoomOptions {
   core: StudioCore | null;
@@ -39,8 +52,11 @@ export function useCollabRoom({
   const [pins, setPins] = useState<StudioPin[]>([]);
   const [variations, setVariations] = useState<StudioVariation[]>([]);
   const [activeVariationId, setActiveVariationId] = useState<string | null>(null);
+  const [mockups, setMockups] = useState<StudioMockup[]>([]);
+  const [mockupView, setMockupView] = useState<MockupViewState>(DEFAULT_MOCKUP_VIEW);
   const [callout, setCallout] = useState<AgentCallout | null>(null);
   const [recording, setRecording] = useState(false);
+  const [uploadingMockup, setUploadingMockup] = useState(false);
 
   const baselineConfigRef = useRef<StudioConfig | null>(null);
   const lastCaptureReqRef = useRef<string | null>(null);
@@ -89,6 +105,10 @@ export function useCollabRoom({
     const applyRemote = (state: CollabRoomState) => {
       setPins(state.pins ?? []);
       setVariations(state.variations ?? []);
+      setMockups(state.mockups ?? []);
+      if (state.mockupView) {
+        setMockupView(state.mockupView);
+      }
       setCallout(state.callout ?? null);
 
       if (state.variations && state.variations.length === 0) {
@@ -175,17 +195,12 @@ export function useCollabRoom({
   const selectVariation = useCallback(
     (variationId: string | null) => {
       if (variationId === null) {
-        if (baselineConfigRef.current) {
-          onApplyConfig(baselineConfigRef.current);
-        }
+        if (baselineConfigRef.current) onApplyConfig(baselineConfigRef.current);
         setActiveVariationId(null);
         onReplay();
         return;
       }
-
-      if (!baselineConfigRef.current) {
-        baselineConfigRef.current = { ...configRef.current };
-      }
+      if (!baselineConfigRef.current) baselineConfigRef.current = { ...configRef.current };
       const found = variations.find((v) => v.id === variationId);
       if (!found) return;
       onApplyConfig({ ...baselineConfigRef.current, ...found.configPatch });
@@ -219,12 +234,85 @@ export function useCollabRoom({
     }).catch(() => {});
   }, [onApplyConfig, roomId]);
 
+  const uploadMockup = useCallback(
+    async (file: File, label?: string) => {
+      setUploadingMockup(true);
+      try {
+        const cleanLabel =
+          label?.trim() ||
+          file.name
+            .replace(/\.[^.]+$/, '')
+            .replace(/[_-]+/g, ' ')
+            .slice(0, 28) ||
+          'NB3 Concept';
+        const form = new FormData();
+        form.append('image', file);
+        form.append('label', cleanLabel);
+        form.append('author', 'User Upload');
+        form.append('mode', 'solo');
+        form.append('activate', 'true');
+
+        const res = await fetch(`/api/collab/${encodeURIComponent(roomId)}/mockups`, {
+          method: 'POST',
+          body: form,
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { mockup?: StudioMockup; mockupView?: MockupViewState };
+          if (data.mockup) {
+            setMockups((prev) => [...prev.filter((m) => m.id !== data.mockup!.id), data.mockup!]);
+          }
+          if (data.mockupView) {
+            setMockupView(data.mockupView);
+          }
+          return data.mockup ?? null;
+        }
+        return null;
+      } catch {
+        return null;
+      } finally {
+        setUploadingMockup(false);
+      }
+    },
+    [roomId],
+  );
+
+  const updateMockupView = useCallback(
+    async (patch: Partial<MockupViewState>) => {
+      setMockupView((prev) => ({ ...prev, ...patch }));
+      await fetch(`/api/collab/${encodeURIComponent(roomId)}/mockups/view`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
+      }).catch(() => {});
+    },
+    [roomId],
+  );
+
+  const removeMockup = useCallback(
+    async (mockupId: string) => {
+      setMockups((prev) => prev.filter((m) => m.id !== mockupId));
+      await fetch(`/api/collab/${encodeURIComponent(roomId)}/mockups/${encodeURIComponent(mockupId)}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+    },
+    [roomId],
+  );
+
+  const getMockupUrl = useCallback(
+    (mockupId: string) =>
+      `/api/collab/${encodeURIComponent(roomId)}/mockups/${encodeURIComponent(mockupId)}`,
+    [roomId],
+  );
+
   return {
     roomId,
     connected,
     pins,
     variations,
     activeVariationId,
+    mockups,
+    mockupView,
+    uploadingMockup,
     callout,
     recording,
     addPin,
@@ -232,6 +320,10 @@ export function useCollabRoom({
     selectVariation,
     acceptActiveVariation,
     dismissVariations,
+    uploadMockup,
+    updateMockupView,
+    removeMockup,
+    getMockupUrl,
     captureAndUpload,
   };
 }

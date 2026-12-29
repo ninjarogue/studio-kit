@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCollabRoom } from './collab/useCollabRoom';
+import { MockupLayer } from './components/MockupLayer';
 import { PinLayer } from './components/PinLayer';
 import { TunePanel } from './components/TunePanel';
 import { SampleSpecimen } from './specimen/SampleSpecimen';
@@ -33,6 +34,7 @@ export function App() {
   const [zoom, setZoom] = useState<number>(DEFAULT_ZOOM);
   const [replaySignal, setReplaySignal] = useState(0);
   const [tuneOpen, setTuneOpen] = useState(false);
+  const [mockupBarOpen, setMockupBarOpen] = useState(false);
   const [pinMode, setPinMode] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
   const [specimenState, setSpecimenState] = useState('OPEN');
@@ -53,7 +55,6 @@ export function App() {
     };
   }, []);
 
-  // Jitter-free plain mousewheel and trackpad pinch zoom
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
       const target = e.target as HTMLElement | null;
@@ -101,6 +102,7 @@ export function App() {
   });
 
   const activeVariation = collab.variations.find((v) => v.id === collab.activeVariationId) ?? null;
+  const mockupActive = collab.mockupView.mode !== 'off' && Boolean(collab.mockupView.activeMockupId);
 
   return (
     <div className="studio-canvas-root">
@@ -146,6 +148,26 @@ export function App() {
         />
       )}
 
+      {/* Visual Mockup / NB3 Look-Dev Overlay & Switcher */}
+      <MockupLayer
+        panelOpen={mockupBarOpen}
+        onClosePanel={() => setMockupBarOpen(false)}
+        mockups={collab.mockups}
+        mockupView={collab.mockupView}
+        uploading={collab.uploadingMockup}
+        pinMode={pinMode}
+        getMockupUrl={collab.getMockupUrl}
+        onUploadFile={(file) => {
+          handleFirstInteract();
+          setMockupBarOpen(true);
+          void collab.uploadMockup(file).then((created) => {
+            if (created) handleActionFired(`Added ${created.label}`, 'Ready to Pin');
+          });
+        }}
+        onUpdateView={(patch) => void collab.updateMockupView(patch)}
+        onRemoveMockup={(id) => void collab.removeMockup(id)}
+      />
+
       <PinLayer
         pinMode={pinMode}
         onExitPinMode={() => setPinMode(false)}
@@ -159,13 +181,13 @@ export function App() {
         onRemovePin={(id) => void collab.removePin(id)}
       />
 
-      {!hasInteracted && core && !pinMode && collab.variations.length === 0 && (
+      {!hasInteracted && core && !pinMode && !mockupActive && !mockupBarOpen && collab.variations.length === 0 && (
         <div className="whisper-hint" aria-hidden="true">
           {STUDIO_META.whisperHint}
         </div>
       )}
 
-      {collab.variations.length > 0 && (
+      {collab.variations.length > 0 && !mockupBarOpen && !mockupActive && (
         <div className="variation-bar" role="region" aria-label="Agent Variations">
           <button
             type="button"
@@ -286,9 +308,31 @@ export function App() {
 
         <button
           type="button"
+          className={`dock-action ${mockupBarOpen || mockupActive ? 'is-active' : ''}`}
+          onClick={() => {
+            if (mockupBarOpen || mockupActive) {
+              setMockupBarOpen(false);
+              if (mockupActive) void collab.updateMockupView({ mode: 'off' });
+            } else {
+              setMockupBarOpen(true);
+              if (collab.mockups.length > 0) {
+                const targetId =
+                  collab.mockupView.activeMockupId ||
+                  collab.mockups[collab.mockups.length - 1].id;
+                void collab.updateMockupView({ activeMockupId: targetId, mode: 'solo' });
+              }
+            }
+          }}
+          title="View or drop Nano Banana 3 visual mockups"
+        >
+          Mockup{collab.mockups.length > 0 ? ` (${collab.mockups.length})` : ''}
+        </button>
+
+        <button
+          type="button"
           className={`dock-action ${pinMode ? 'is-active' : ''}`}
           onClick={() => setPinMode((v) => !v)}
-          title="Click anywhere to drop a pin for an AI agent"
+          title="Click anywhere (on live UI or a mockup) to drop a pin for an AI agent"
         >
           Pin{collab.pins.length > 0 ? ` (${collab.pins.length})` : ''}
         </button>
